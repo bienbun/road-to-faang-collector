@@ -1,9 +1,8 @@
-import json,sqlite3
+
 from datetime import datetime,timezone
 from urllib.parse import parse_qsl,urlencode
 import re
-from urllib.parse import urlsplit, urljoin
-from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 def requisition(url):
     u = urlsplit(url)
