@@ -1,6 +1,9 @@
 """Read public job listings and send only changed records to the catalog."""
 import json
 import os
+import base64
+import time
+from urllib.error import HTTPError
 import urllib.request as http
 from catalog import feed, snapshot
 
@@ -21,16 +24,28 @@ def main():
     endpoint = os.environ['SYNC_URL']
     if not endpoint.startswith('https://') or not endpoint.endswith('.workers.dev/sync'):
         raise ValueError('Set the SYNC_URL repository variable.')
-    req = http.Request(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']+'&audience=road-to-faang-sync',
+    req = http.Request(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']+('&' if '?' in os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'] else '?')+'audience=road-to-faang-sync',
                        headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
     with http.urlopen(req, timeout=20) as response:
         token = json.load(response)['value']
+    claims=json.loads(base64.urlsafe_b64decode(token.split('.')[1]+'==='))
+    for field,value in [('aud','road-to-faang-sync'),('repository',os.environ['GITHUB_REPOSITORY']),
+                        ('workflow_ref',os.environ['GITHUB_WORKFLOW_REF']),('ref','refs/heads/main'),
+                        ('iss','https://token.actions.githubusercontent.com')]:
+        if claims.get(field)!=value:
+            raise ValueError('Unexpected Actions claim '+field)
+    if not claims.get('nbf',0)<=time.time()<claims['exp']:
+        raise ValueError('Runner clock outside identity validity window')
     def call(**payload):
         request = http.Request(endpoint, json.dumps(payload).encode(), headers={
             'Authorization':'Bearer '+token, 'Content-Type':'application/json',
             'User-Agent':'InternshipCollector/1.0'})
-        with http.urlopen(request, timeout=25) as response:
-            return json.load(response)
+        try:
+            with http.urlopen(request, timeout=25) as response:
+                return json.load(response)
+        except HTTPError as err:
+            print('Receiver status', err.code, err.headers.get('X-Sync-Step','network'))
+            raise
     old, after = {}, ''
     while True:
         page = call(after=after)
