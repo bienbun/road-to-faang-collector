@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - run: python3 -m unittest
       - run: python3 run.py
         env:
           SYNC_URL: ${{ vars.SYNC_URL }}
