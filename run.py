@@ -6,6 +6,7 @@ import time
 from urllib.error import HTTPError
 import urllib.request as http
 from catalog import feed, snapshot
+from boards import collect, merge
 
 def delta(rows, old):
     jobs, refs = snapshot(rows)
@@ -21,6 +22,9 @@ def delta(rows, old):
 def main():
     with http.urlopen(feed, timeout=35) as response:
         rows = json.load(response)
+    # Keep the main feed twice hourly. Bound traffic to redirect and newsletter hosts.
+    refresh=os.environ.get('REFRESH_BOARDS','true')=='true'
+    feeds = collect() if refresh else {}
     endpoint = os.environ['SYNC_URL']
     if not endpoint.startswith('https://') or not endpoint.endswith('.workers.dev/sync'):
         raise ValueError('Set the SYNC_URL repository variable.')
@@ -46,15 +50,26 @@ def main():
         except HTTPError as err:
             print('Receiver status', err.code, err.headers.get('X-Sync-Step','network'))
             raise
-    old, after = {}, ''
+    old, extras, after = {}, {}, ''
     while True:
         page = call(after=after)
         for r in page:
-            old[r['job_key']] = tuple(r[f] for f in ('reference','company','title','locations','url','posted','track'))
+            origin=r.get('origin','simplify')
+            target=old if origin=='simplify' else extras
+            target[r['job_key']] = tuple(r[f] for f in ('reference','company','title','locations','url','posted','track')) + (() if origin=='simplify' else (origin,))
         if len(page)<200:
             break
         after = page[-1]['job_key']
     changes = delta(rows, old)
+    combined=merge(rows,extras,feeds) if refresh else extras
+    changed=[[k,v[0],v[1:7],v[-1]] for k,v in combined.items() if extras.get(k)!=v]
+    primary_keys=set(snapshot(rows)[0])
+    removed=[[k,None,None,extras[k][-1]] for k in extras.keys()-combined.keys() if k not in primary_keys]
+    print('Additional unique roles:',len(combined),'changed:',len(changed),'closed:',len(removed))
+    changed.sort(key=lambda x:x[2][4],reverse=True)
+    if not extras:
+        for change in changed[5:]:change.append(True)
+    changes+=changed+removed
     print(len(old),'active records before refresh,',len(changes),'changes')
     for i in range(0,len(changes),10):
         if not call(changes=changes[i:i+10]).get('ok'):
