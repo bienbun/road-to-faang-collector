@@ -24,6 +24,9 @@ def safe(u):
     return p.scheme=='https' and p.hostname and '.' in p.hostname and not p.username and len(u)<=2048 and not re.search(r'[\s<>\\]|(?:token|signature|session)=',u,re.I)
 def ident(u):
     p=urlsplit(u)
+    if p.hostname=='jobs.ashbyhq.com':
+        aid=re.fullmatch(r'/[^/]+/([a-fA-F0-9-]{36})(?:/application|/apply)?/?',p.path)
+        if aid:return 'ashby:'+aid[1].lower()
     if p.hostname in ('studentcareers-jhuapl.icims.com','careers.jhuapl.edu'):
         match_id=re.match(r'/jobs/([0-9]+)(?:/|$)',p.path)
         if match_id:return 'jhuapl:'+match_id[1]
@@ -143,12 +146,14 @@ def collect():
 
 def merge(primary,old,feeds):
     known={ident(x['url']) for x in primary if x.get('url','').startswith('https://')}
+    workable={(x['company_name'].lower(),x['title'].lower(),', '.join(x['locations']).lower(),date(x['date_posted'])) for x in primary if x.get('url','').startswith('https://apply.workable.com/')}
     out={}
     for src,(rows,ok) in sorted(feeds.items(),key=lambda x:0 if ':' in x[0] else 1):
         for row in rows:
             u=row[3]
             token=ident(u)
             if token in known:continue
+            if u.startswith('https://jobs.workable.com/view/') and tuple(x.lower() for x in (*row[:3],row[4])) in workable:continue
             known.add(token)
             k=requisition(u) or 'url:'+key(u)
             d=old[k][5] if k in old else row[4]

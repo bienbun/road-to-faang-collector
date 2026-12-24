@@ -30,3 +30,7 @@ class EmployerAliases(unittest.TestCase):
         a='https://studentcareers-jhuapl.icims.com/jobs/59843/job?in_iframe=1'
         self.assertEqual(b.ident(a),b.ident('https://careers.jhuapl.edu/jobs/59843?lang=en-us'))
         self.assertNotEqual(b.ident(a),b.ident('https://careers.jhuapl.edu/jobs/59844'))
+
+    def test_ashby(self):
+        u='https://jobs.ashbyhq.com/company.com/210a7893-d9e1-4f75-9efb-cbe7879ed018'
+        self.assertEqual(b.ident(u),b.ident(u+'/application?embed=true'))
