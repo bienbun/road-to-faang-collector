@@ -24,6 +24,9 @@ def safe(u):
     return p.scheme=='https' and p.hostname and '.' in p.hostname and not p.username and len(u)<=2048 and not re.search(r'[\s<>\\]|(?:token|signature|session)=',u,re.I)
 def ident(u):
     p=urlsplit(u)
+    if p.hostname in ('studentcareers-jhuapl.icims.com','careers.jhuapl.edu'):
+        match_id=re.match(r'/jobs/([0-9]+)(?:/|$)',p.path)
+        if match_id:return 'jhuapl:'+match_id[1]
     if p.hostname.endswith('.myworkdayjobs.com') and '/job/' in p.path:
         code=p.path.rstrip('/').split('_')[-1].split('/')[0]
         if re.fullmatch(r'[a-zA-Z-]*[0-9][a-zA-Z0-9-]*',code):return p.hostname+':'+code.upper()
@@ -131,6 +134,7 @@ def collect():
                 if not safe(u) or not '2026-11-07'<=d<=today.isoformat() or not us(l):continue
                 if not re.search(r'(?:United States|USA)',l) and not any(x in STATES for x in re.findall(r',\s*([A-Z]{2})(?=,|$)',l)):l+=', United States'
                 rows.append((c,t,l,u,d,'SWE 2027'))
+            print(src,'candidates',len(rows))
             return rows,True
         except Exception as e:
             print(src,'incomplete',type(e).__name__)

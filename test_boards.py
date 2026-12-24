@@ -24,3 +24,9 @@ class Boards(unittest.TestCase):
     def test_hn(self):
         with patch.object(b,'read',side_effect=[{'hits':[dict(title='Ask HN: Who is hiring? (December)',objectID='1')]},{'hits':[dict(parent_id=1,comment_text='Demo | Software intern | Austin, TX | Summer 2027 <a href="https://boards.greenhouse.io/demo/jobs/123">Apply</a>',created_at='2026-12-20')]}]):
             self.assertEqual(len(list(b.hacker())),1)
+
+class EmployerAliases(unittest.TestCase):
+    def test_apl(self):
+        a='https://studentcareers-jhuapl.icims.com/jobs/59843/job?in_iframe=1'
+        self.assertEqual(b.ident(a),b.ident('https://careers.jhuapl.edu/jobs/59843?lang=en-us'))
+        self.assertNotEqual(b.ident(a),b.ident('https://careers.jhuapl.edu/jobs/59844'))
