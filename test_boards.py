@@ -18,9 +18,6 @@ class Boards(unittest.TestCase):
         self.assertFalse(b.us('Toronto, ON, Canada'))
         self.assertFalse(b.us('Remote'))
         self.assertFalse(b.safe('https://user@host.com/path'))
-    def test_newsletter(self):
-        with patch.object(b,'fetch',side_effect=['<a href="/p/direct-consideration-055">','<time datetime="2026-12-21"><h3>Demo Summer 2027 SWE Internship</h3>Austin, TX<a href="https://example.org/jobs/1">Apply to Demo →</a>']):
-            self.assertEqual(list(b.direct())[0][0],'Demo')
     def test_hn(self):
         with patch.object(b,'read',side_effect=[{'hits':[dict(title='Ask HN: Who is hiring? (December)',objectID='1')]},{'hits':[dict(parent_id=1,comment_text='Demo | Software intern | Austin, TX | Summer 2027 <a href="https://boards.greenhouse.io/demo/jobs/123">Apply</a>',created_at='2026-12-20')]}]):
             self.assertEqual(len(list(b.hacker())),1)

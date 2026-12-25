@@ -32,10 +32,8 @@ def delta(rows, old, extras=None):
 def main():
     with http.urlopen(feed, timeout=35) as response:
         rows = json.load(response)
-    # Keep the main feed twice hourly. Bound traffic to redirect and newsletter hosts.
-    refresh=os.environ.get('REFRESH_BOARDS','true')=='true'
-    feeds = collect() if refresh else {}
-    checks=reconcile(rows,feeds) if refresh else None
+    feeds = collect()
+    checks=reconcile(rows,feeds)
     endpoint = os.environ['SYNC_URL']
     if not endpoint.startswith('https://') or not endpoint.endswith('.workers.dev/sync'):
         raise ValueError('Set the SYNC_URL repository variable.')
@@ -72,7 +70,7 @@ def main():
             break
         after = page[-1]['job_key']
     changes = delta(rows, old, extras)
-    combined=merge(rows,extras,feeds) if refresh else extras
+    combined=merge(rows,extras,feeds)
     changed=[[k,v[0],v[1:7],v[-1]] for k,v in combined.items() if extras.get(k)!=v]
     primary_keys=set(canonical(rows,{**extras,**old})[0])
     removed=[[k,None,None,extras[k][-1]] for k in extras.keys()-combined.keys() if k not in primary_keys]
@@ -90,7 +88,10 @@ def main():
     for i in range(0,len(changes),10):
         if not call(changes=changes[i:i+10]).get('ok'):
             raise RuntimeError('Refresh incomplete')
-    result=call(report=summary(len(primary_keys),feeds,combined,checks))
+    report=summary(len(primary_keys),feeds,combined,checks)
+    report['request']=os.environ.get('REQUEST_ID','')
+    report['run']=os.environ.get('GITHUB_RUN_ID','')
+    result=call(report=report)
     print('Refresh complete, command registered',result.get('registered'))
 
 if __name__=='__main__':

@@ -1,10 +1,13 @@
 name: Refresh public internships
 on:
   schedule:
-    - cron: '13,43 1-5,7-11,13-17,19-23 * * *'
-    - cron: '43 0,6,12,18 * * *'
     - cron: '13 0,6,12,18 * * *'
   workflow_dispatch:
+    inputs:
+      request_id:
+        description: Optional refresh receipt
+        required: false
+        type: string
   push:
     branches: [main]
 permissions:
@@ -24,5 +27,5 @@ jobs:
       - run: python3 -m unittest
       - run: python3 run.py
         env:
-          REFRESH_BOARDS: ${{ github.event_name != 'schedule' || github.event.schedule == '13 0,6,12,18 * * *' }}
+          REQUEST_ID: ${{ inputs.request_id }}
           SYNC_URL: ${{ vars.SYNC_URL }}

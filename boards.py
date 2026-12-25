@@ -134,24 +134,9 @@ def hacker():
             if not specific or not summer(t):title+=' (term unverified)'
             yield company,title,'United States',url,x['created_at'][:10]
             break
-def direct():
-    base='https://directconsideration.com'
-    issues=list(dict.fromkeys(re.findall(r'href="(?:https://directconsideration.com)?(/p/direct-consideration-\d+)"',fetch(base))))
-    if not issues:raise ValueError('missing issues')
-    for path in issues[:4]:
-        raw=fetch(base+path)
-        day=re.search(r'(?:datePublished"\s*:\s*"|datetime=")(\d{4}-\d\d-\d\d)',raw)
-        if not day:raise ValueError('missing issue date')
-        health.count()
-        for section in re.split(r'<h[1-4]\b[^>]*>',raw)[1:]:
-            title=plain(section.split('</h')[0])
-            if not match(title) or '2027' not in plain(section) or not us(plain(section)):continue
-            for u,c in re.findall(r'<a [^>]*href="(https://[^"]+)"[^>]*>(.*?)</a>',section,re.S):
-                if plain(c).startswith('Apply to '):
-                    yield plain(c)[9:].strip(' →'),title,'United States',unescape(u),day[1]
 def collect():
     today=datetime.now(timezone.utc).date()
-    funcs={'Vansh':lambda:vansh(today),'YT6363':lambda:extra(today),'HN':hacker,'Direct':direct}
+    funcs={'Vansh':lambda:vansh(today),'YT6363':lambda:extra(today),'HN':hacker}
     for name in ('apple','google','amazon','faang','speedy','apply'):
         funcs['watch:'+name]=lambda name=name:watch.candidates(name,today)
     for src in ['gh:'+x for x in GH]+['ash:'+x for x in ASH]:
