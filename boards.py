@@ -153,13 +153,21 @@ def merge(primary,old,feeds):
     known={ident(x['url']) for x in primary if x.get('url','').startswith('https://')}
     workable={(x['company_name'].lower(),x['title'].lower(),', '.join(x['locations']).lower(),date(x['date_posted'])) for x in primary if x.get('url','').startswith('https://apply.workable.com/')}
     prior={ident(r[4]):k for k,r in old.items()}
+    signatures=[watch.nv_signature((x['company_name'],x['title'],', '.join(x['locations']),x['url'],date(x['date_posted']))) for x in primary if x.get('company_name')=='NVIDIA']
+    previous={k:watch.nv_signature(v[1:]) for k,v in old.items() if v[1]=='NVIDIA'}
+    current={ident(row[3]) for rows,_ in feeds.values() for row in rows if row[0]=='NVIDIA'}
     out={}
-    for src,(rows,ok) in sorted(feeds.items(),key=lambda x:0 if ':' in x[0] else 1):
+    for src,(rows,ok) in sorted(feeds.items(),key=lambda x:0 if ':' in x[0] and not x[0].startswith('watch:') else 1):
         for row in rows:
             u=row[3]
             token=ident(u)
-            if token in known:continue
+            if token in known or watch.overlap(row,signatures):continue
+            if token not in prior and watch.overlap(row,previous.values()):
+                matches=[k for k,v in previous.items() if watch.overlap(row,[v])]
+                if any(ident(old[k][4]) in current for k in matches):continue
+                if len(matches)==1 and matches[0] not in out:prior[token]=matches[0]
             if u.startswith('https://jobs.workable.com/view/') and tuple(x.lower() for x in (*row[:3],row[4])) in workable:continue
+            signatures.append(watch.nv_signature(row))
             known.add(token)
             k=prior.get(token) or watch.identity(u) or requisition(u) or 'url:'+key(u)
             d=old[k][5] if k in old else row[4]

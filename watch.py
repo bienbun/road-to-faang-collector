@@ -16,6 +16,9 @@ PATTERNS=[
  ('tesla.com',r'/careers/search/job/(?:[\w-]+-)?(\d+)')]
 def identity(url):
     p=urlsplit(url)
+    if p.hostname=='nvidia.eightfold.ai':
+        code=re.fullmatch(r'/careers/job/(\d+)/?',p.path)
+        if code:return 'watch:nvidia:ef'+code[1]
     for name,(domain,pattern) in zip(COMPANIES,PATTERNS):
         if p.hostname not in (domain,'www.'+domain):continue
         m=re.search(pattern+r'(?=[-/]|$)',p.path,re.I)
@@ -78,3 +81,16 @@ def candidates(src,today):
         if src in ('apple','google','amazon','faang') and not re.search(r'2027|\b27\b',t):continue
         name=next(c for c in COMPANIES if c.lower()==token.split(':')[1])
         yield name,t,l,u,d
+
+def nv_signature(row):
+    # Separate NVIDIA systems sometimes publish one internship with unrelated IDs.
+    company,title,loc,url,day=row[:5]
+    if not (identity(url) or '').startswith('watch:nvidia:'):return None
+    title=re.sub(r'\b(?:summer\s*)?2027\b','',title.lower())
+    norm=lambda s:' '.join(re.findall('[a-z0-9]+',s.lower()))
+    return norm(title),norm(loc),urlsplit(url).hostname,datetime.fromisoformat(day)
+
+def overlap(row,signatures):
+    a=nv_signature(row)
+    if not a:return False
+    return any(b and a[:2]==b[:2] and a[2]!=b[2] and abs((a[3]-b[3]).days)<=3 for b in signatures)

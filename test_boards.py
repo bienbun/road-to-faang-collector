@@ -52,3 +52,13 @@ class WatchTests(unittest.TestCase):
         primary=[dict(id='123',company_name='Amazon',url='https://www.amazon.jobs/en/jobs/123/software',active=True,is_visible=True,title=row[1],locations=[row[2]],date_posted=1798000000,category='Software')]
         self.assertEqual(list(extra),list(canonical(primary,extra)[0]))
         self.assertFalse(b.merge(primary,extra,dict(Vansh=([row],True))))
+    def test_cross_platform(self):
+        ef=('NVIDIA','Developer Relations Intern, Physical AI','Santa Clara, CA','https://nvidia.eightfold.ai/careers/job/893399263418','2026-12-15','SWE 2027')
+        wd=('NVIDIA','Developer Relations Intern - Physical AI - Summer 2027','Santa Clara, CA','https://nvidia.wd5.myworkdayjobs.com/jobs/physical_JR2031603','2026-12-16','SWE 2027')
+        feeds={'watch:speedy':([wd],True),'Vansh':([ef],True)}
+        self.assertEqual(len(b.merge([],{},feeds)),1)
+        other=(*wd[:3],wd[3]+'2',*wd[4:])
+        self.assertEqual(len(b.merge([],{},dict(Vansh=([wd,other],True)))),2)
+        old=b.merge([],{},dict(Vansh=([ef],True)))
+        self.assertEqual(list(old),list(b.merge([],old,feeds)))
+        self.assertEqual(list(old),list(b.merge([],old,{'watch:speedy':([wd],True)})))
