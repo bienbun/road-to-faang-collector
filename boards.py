@@ -1,3 +1,4 @@
+import watch
 """Public sources only. Never request URLs supplied in job descriptions."""
 import concurrent.futures as futures
 from datetime import datetime, timezone, timedelta
@@ -23,6 +24,7 @@ def safe(u):
     p=urlsplit(u)
     return p.scheme=='https' and p.hostname and '.' in p.hostname and not p.username and len(u)<=2048 and not re.search(r'[\s<>\\]|(?:token|signature|session)=',u,re.I)
 def ident(u):
+    if watch.identity(u):return watch.identity(u)
     p=urlsplit(u)
     if p.hostname=='jobs.ashbyhq.com':
         aid=re.fullmatch(r'/[^/]+/([a-fA-F0-9-]{36})(?:/application|/apply)?/?',p.path)
@@ -73,7 +75,8 @@ def vansh(today):
     failed=0
     for x in sorted(items,key=lambda x:x['date_posted'],reverse=True):
         d=date(x['date_posted'])
-        if d<(today-timedelta(days=14)).isoformat():break
+        if d<'2026-11-07':break
+        if d<(today-timedelta(days=14)).isoformat() and x['company_name'] not in watch.COMPANIES:continue
         if x['season']!='Summer' or not x['active'] or not x['is_visible'] or not match(x['title']):continue
         l=', '.join(x['locations'])
         if not us(l):continue
@@ -128,6 +131,8 @@ def direct():
 def collect():
     today=datetime.now(timezone.utc).date()
     funcs={'Vansh':lambda:vansh(today),'YT6363':lambda:extra(today),'HN':hacker,'Direct':direct}
+    for name in ('apple','google','amazon','faang','speedy','apply'):
+        funcs['watch:'+name]=lambda name=name:watch.candidates(name,today)
     for src in ['gh:'+x for x in GH]+['ash:'+x for x in ASH]:
         funcs[src]=lambda src=src:board(src)
     def run(src):
@@ -147,6 +152,7 @@ def collect():
 def merge(primary,old,feeds):
     known={ident(x['url']) for x in primary if x.get('url','').startswith('https://')}
     workable={(x['company_name'].lower(),x['title'].lower(),', '.join(x['locations']).lower(),date(x['date_posted'])) for x in primary if x.get('url','').startswith('https://apply.workable.com/')}
+    prior={ident(r[4]):k for k,r in old.items()}
     out={}
     for src,(rows,ok) in sorted(feeds.items(),key=lambda x:0 if ':' in x[0] else 1):
         for row in rows:
@@ -155,7 +161,7 @@ def merge(primary,old,feeds):
             if token in known:continue
             if u.startswith('https://jobs.workable.com/view/') and tuple(x.lower() for x in (*row[:3],row[4])) in workable:continue
             known.add(token)
-            k=requisition(u) or 'url:'+key(u)
+            k=prior.get(token) or watch.identity(u) or requisition(u) or 'url:'+key(u)
             d=old[k][5] if k in old else row[4]
             out[k]=(str(uuid.uuid5(uuid.NAMESPACE_URL,k)),*row[:4],d,row[5],src)
     for k,r in old.items():

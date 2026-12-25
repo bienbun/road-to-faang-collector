@@ -7,9 +7,18 @@ from urllib.error import HTTPError
 import urllib.request as http
 from catalog import feed, snapshot
 from boards import collect, merge
+from watch import identity
 
-def delta(rows, old):
-    jobs, refs = snapshot(rows)
+def canonical(rows, previous):
+    jobs,refs=snapshot(rows)
+    existing={identity(v[4]):k for k,v in previous.items() if identity(v[4])}
+    def stable(k):
+        token=identity(jobs[k][3])
+        return existing.get(token,token) if token else k
+    return {stable(k):v for k,v in jobs.items()},{r:stable(k) for r,k in refs.items()}
+
+def delta(rows, old, extras=None):
+    jobs, refs = canonical(rows,{**(extras or {}),**old})
     reverse = {k: ref for ref, k in refs.items()}
     if not old or len(jobs) < len(old)*0.7 or len(old.keys()-jobs.keys()) > len(old)*0.3:
         raise ValueError("Unexpected feed change. Retaining prior catalog.")
@@ -60,11 +69,16 @@ def main():
         if len(page)<200:
             break
         after = page[-1]['job_key']
-    changes = delta(rows, old)
+    changes = delta(rows, old, extras)
     combined=merge(rows,extras,feeds) if refresh else extras
     changed=[[k,v[0],v[1:7],v[-1]] for k,v in combined.items() if extras.get(k)!=v]
-    primary_keys=set(snapshot(rows)[0])
+    primary_keys=set(canonical(rows,{**extras,**old})[0])
     removed=[[k,None,None,extras[k][-1]] for k in extras.keys()-combined.keys() if k not in primary_keys]
+    from watch import COMPANIES
+    keys={identity(x['url']) for x in rows if x['active'] and x['is_visible'] and x.get('url','').startswith('https://')}
+    keys.update(identity(v[4]) for v in combined.values())
+    for company in COMPANIES:
+        print(company,'active employer IDs across all tracks',sum(1 for k in keys if k and k.startswith('watch:'+company.lower()+':')))
     print('Additional unique roles:',len(combined),'changed:',len(changed),'closed:',len(removed))
     changed.sort(key=lambda x:x[2][4],reverse=True)
     if not extras:

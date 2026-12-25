@@ -34,3 +34,21 @@ class EmployerAliases(unittest.TestCase):
     def test_ashby(self):
         u='https://jobs.ashbyhq.com/company.com/210a7893-d9e1-4f75-9efb-cbe7879ed018'
         self.assertEqual(b.ident(u),b.ident(u+'/application?embed=true'))
+
+class WatchTests(unittest.TestCase):
+    def test_employers(self):
+        from watch import identity,COMPANIES
+        urls=['jobs.apple.com/en-us/details/200123-001/example','www.google.com/about/careers/applications/jobs/results/123-example','www.amazon.jobs/en/jobs/123/example','www.metacareers.com/jobs/123','apply.careers.microsoft.com/careers/job/123','nvidia.wd5.myworkdayjobs.com/en-US/jobs/job/US/example_JR123','careers.amd.com/jobs/123','www.tesla.com/careers/search/job/software-123']
+        for c,u in zip(COMPANIES,urls):
+            token=identity('https://'+u)
+            self.assertTrue(token.startswith('watch:'+c.lower()+':'))
+            self.assertEqual(token,identity('https://'+u+'?utm_source=repo'))
+            self.assertNotEqual(token,identity('https://'+u.replace('123','124')))
+        self.assertIsNone(identity('https://fakeamazon.jobs/jobs/123'))
+    def test_promotion(self):
+        from run import canonical
+        row=('Amazon','Software Intern','Austin, TX','https://amazon.jobs/jobs/123/apply','2026-12-20','SWE 2027')
+        extra=b.merge([],{},{'Vansh':([row],True),'watch:speedy':([row],True)})
+        primary=[dict(id='123',company_name='Amazon',url='https://www.amazon.jobs/en/jobs/123/software',active=True,is_visible=True,title=row[1],locations=[row[2]],date_posted=1798000000,category='Software')]
+        self.assertEqual(list(extra),list(canonical(primary,extra)[0]))
+        self.assertFalse(b.merge(primary,extra,dict(Vansh=([row],True))))
