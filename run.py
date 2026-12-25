@@ -60,8 +60,13 @@ def main():
             print('Receiver status', err.code, err.headers.get('X-Sync-Step','network'))
             raise
     old, extras, after = {}, {}, ''
+    reads = writes = 0
     while True:
-        page = call(after=after)
+        result = call(after=after, meter=True)
+        if not after:
+            watermark = result['watermark']
+        reads += result['reads']
+        page = result['results']
         for r in page:
             origin=r.get('origin','simplify')
             target=old if origin=='simplify' else extras
@@ -86,11 +91,18 @@ def main():
     changes+=changed+removed
     print(len(old),'active records before refresh,',len(changes),'changes')
     for i in range(0,len(changes),10):
-        if not call(changes=changes[i:i+10]).get('ok'):
+        result = call(changes=changes[i:i+10])
+        reads += result['reads']
+        writes += result['writes']
+        if not result.get('ok'):
             raise RuntimeError('Refresh incomplete')
     report=summary(len(primary_keys),feeds,combined,checks)
     report['request']=os.environ.get('REQUEST_ID','')
     report['run']=os.environ.get('GITHUB_RUN_ID','')
+    report.update(watermark=watermark, reads=reads, writes=writes,
+                  trigger=os.environ.get('GITHUB_EVENT_NAME','manual'),
+                  primary_raw=len(rows), primary_matches=len(canonical(rows,{})[1]))
+    print('Catalog reads',reads,'writes',writes)
     result=call(report=report)
     print('Refresh complete, command registered',result.get('registered'))
 
