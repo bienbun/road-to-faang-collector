@@ -9,3 +9,8 @@ Four full passes per UTC day (00:13, 06:13, 12:13, 18:13), plus manual dispatch 
 
 ## Priority employers
 Apple, Google, Amazon, Meta, Microsoft, NVIDIA, AMD and Tesla are watched across the primary feed and supplements. The Vansh lookback extends to the season checkpoint for these employers. Additional inputs include US search results from Apple, Google and Amazon, plus employer links from Emjumaev/FAANG-2027-Internships-Tracker, speedyapply/2027-SWE-College-Jobs and ApplyGuy/2027-Internships. Search pages are samples. No guarantee of complete coverage. Google dates reflect discovery. Matching uses the employer domain and requisition ID so tracking parameters, job title slugs and later primary feed appearances do not create a second alert. Different IDs remain distinct.
+
+## Health reports
+The runner submits aggregate source counts and a bounded list of public review links over the existing signed sync. The primary pass updates the active count. Each full pass records parsed rows, matches and distinct retained candidates by source. Partial feeds retain earlier unmatched rows. Greenhouse and Ashby are grouped in Discord. A failed scan and a healthy zero are separate states. Apple, Google and Amazon stop on exhaustion, a repeated page or the ten-page limit. Google uses its internship search level.
+
+Inactive primary matches are checked against supported public Workday endpoints, at most one per host per pass. Failed checks and ambiguous classifications remain in the review list. Review links and unconfirmed terms are not verified Summer openings. The issue reader uses public pages only. A blocked publisher must be reviewed manually.

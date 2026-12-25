@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 import urllib.request as http
 from catalog import feed, snapshot
 from boards import collect, merge
+from reconcile import reconcile,summary
 from watch import identity
 
 def canonical(rows, previous):
@@ -34,6 +35,7 @@ def main():
     # Keep the main feed twice hourly. Bound traffic to redirect and newsletter hosts.
     refresh=os.environ.get('REFRESH_BOARDS','true')=='true'
     feeds = collect() if refresh else {}
+    checks=reconcile(rows,feeds) if refresh else None
     endpoint = os.environ['SYNC_URL']
     if not endpoint.startswith('https://') or not endpoint.endswith('.workers.dev/sync'):
         raise ValueError('Set the SYNC_URL repository variable.')
@@ -88,7 +90,8 @@ def main():
     for i in range(0,len(changes),10):
         if not call(changes=changes[i:i+10]).get('ok'):
             raise RuntimeError('Refresh incomplete')
-    print('Refresh complete')
+    result=call(report=summary(len(primary_keys),feeds,combined,checks))
+    print('Refresh complete, command registered',result.get('registered'))
 
 if __name__=='__main__':
     main()

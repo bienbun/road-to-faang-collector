@@ -1,3 +1,4 @@
+import health
 import watch
 """Public sources only. Never request URLs supplied in job descriptions."""
 import concurrent.futures as futures
@@ -17,7 +18,7 @@ def date(ts):
 def fetch(url,redirect=False):
     args=['curl','-fsS','--proto','=https','--max-time','22','--max-filesize','40000000']
     if redirect: args+=['-I','-o','/dev/null','-w','%{redirect_url}']
-    return subprocess.check_output(args+[url],text=True,timeout=26,stderr=subprocess.DEVNULL)
+    return subprocess.check_output(args+[url],text=True,timeout=26,stderr=subprocess.PIPE)
 def read(url):return json.loads(fetch(url))
 def plain(s):return ' '.join(unescape(re.sub('<[^>]*>',' ',s)).split())
 def safe(u):
@@ -41,7 +42,12 @@ def ident(u):
         m=re.search('/jobs/(\\d+)',p.path)
         if m:return 'greenhouse:'+m[1]
     return (requisition(u) or 'url:'+key(u)).lower() if p.hostname=='jobs.ashbyhq.com' else requisition(u) or 'url:'+key(u)
+def summer(text):
+    return bool(re.search(r'\bsummer\s+(?:of\s+)?2027|\b(?:may|june?)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+2027\s*(?:-|–|—|to|through)\s*(?:august|aug|sep|september)\b',text,re.I))
+
 def match(title):
+    title=re.sub(r"\b(?:BS|bachelor(?:'s)?)\s*(?:/|or|and|,)\s*(?:MS|master(?:'s)?)\b",'BS',title,flags=re.I)
+    if re.search(r'\b(?:MS|MBA)\s+(?:only|intern)|\bMS$',title):return False
     return re.search(ROLE,title,re.I) and re.search(r'\bintern(?:ship)?s?\b',title,re.I) and not re.search(BAD,title,re.I)
 def us(loc):
     return bool(re.search(r'\b(?:United States|USA|NYC|San Francisco|New York City|Austin|Seattle|Boston|San Jose|Palo Alto|Mountain View|California|Texas)\b',loc) or
@@ -51,6 +57,7 @@ def board(src):
     if provider=='gh':
         items=read('https://boards-api.greenhouse.io/v1/boards/'+slug+'/jobs')['jobs']
     else:items=read('https://api.ashbyhq.com/posting-api/job-board/'+slug)['jobs']
+    health.count(len(items))
     if not items:raise ValueError('empty board')
     for x in items:
         t=x['title']
@@ -64,13 +71,14 @@ def board(src):
             if provider=='gh':
                 if d[:10]<'2026-11-07':continue
                 detail=read('https://boards-api.greenhouse.io/v1/boards/'+slug+'/jobs/'+str(int(x['id'])))
-                if not re.search(r'summer\s+(?:of\s+)?2027',plain(detail.get('content','')),re.I):continue
-            elif not re.search(r'summer\s+(?:of\s+)?2027',x.get('descriptionPlain',''),re.I):continue
+                if not summer(plain(unescape(detail.get('content','')))):t+=' (term unverified)'
+            elif not summer(x.get('descriptionPlain','')):t+=' (term unverified)'
         if not us(l) and '(USA)' in t:l='United States'
         if not us(l): continue
         yield {'openai':'OpenAI','mongodb':'MongoDB','replit':'Replit'}.get(slug,slug.title()),t,l,u,d[:10]
 def vansh(today):
     items=read('https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/HEAD/.github/scripts/listings.json')
+    health.count(len(items))
     if len(items)<100:raise ValueError('short feed')
     failed=0
     for x in sorted(items,key=lambda x:x['date_posted'],reverse=True):
@@ -96,6 +104,7 @@ def extra(today):
     for line in section.splitlines():
         parts=[p.strip() for p in line.strip('|').split('|')]
         if len(parts)!=5 or not parts[0].startswith('['):continue
+        health.count()
         c,t,l,age,link=parts
         if not match(t) or not re.fullmatch(r'\d+[hdm]',age):continue
         d=today-timedelta(**{dict(d='days',h='hours',m='minutes')[age[-1]]:int(age[:-1])})
@@ -105,15 +114,26 @@ def hacker():
     stories=read(base+'story,author_whoishiring&hitsPerPage=10')['hits']
     story=next(x['objectID'] for x in stories if x['title'].startswith('Ask HN: Who is hiring? ('))
     hits=read(base+'comment,story_'+story+'&query=intern&hitsPerPage=500')['hits']
+    health.count(len(hits))
     for x in hits:
         if str(x['parent_id'])!=story:continue
         raw=x.get('comment_text') or ''
+        text=plain(raw)
+        company=text.split('|')[0][:60]
         for para in raw.split('<p>'):
             t=plain(para)
-            if not match(t) or not re.search('summer 2027',t,re.I) or not us(t):continue
-            for u in re.findall('href="(https://[^"]+)"',para):
-                if not requisition(unescape(u)):continue
-                yield plain(raw).split('|')[0][:60],t[:110],'United States',unescape(u),x['created_at'][:10]
+            if not re.search(r'\bintern(?:ship)?s?\b',t,re.I):continue
+            if re.search(r'\b(?:no|not (?:hiring|accepting)) (?:summer )?intern',t,re.I):continue
+            if re.search(r'\b(?:prior experience|proof of work|past internships|previous internships|internships, open source)\b',t,re.I):continue
+            if not match(t) and not (re.search(ROLE,text[:220],re.I) and not re.search(BAD,t,re.I)):continue
+            if not us(text) and not re.search(r'\bUS\b',text):continue
+            links=[unescape(u) for u in re.findall('href="(https://[^"]+)"',para)]
+            specific=next((u for u in links if requisition(u) or watch.identity(u)),None)
+            url=specific or 'https://news.ycombinator.com/item?id='+str(int(x['objectID']))
+            title=t[:110]
+            if not specific or not summer(t):title+=' (term unverified)'
+            yield company,title,'United States',url,x['created_at'][:10]
+            break
 def direct():
     base='https://directconsideration.com'
     issues=list(dict.fromkeys(re.findall(r'href="(?:https://directconsideration.com)?(/p/direct-consideration-\d+)"',fetch(base))))
@@ -121,7 +141,8 @@ def direct():
     for path in issues[:4]:
         raw=fetch(base+path)
         day=re.search(r'(?:datePublished"\s*:\s*"|datetime=")(\d{4}-\d\d-\d\d)',raw)
-        if not day:continue
+        if not day:raise ValueError('missing issue date')
+        health.count()
         for section in re.split(r'<h[1-4]\b[^>]*>',raw)[1:]:
             title=plain(section.split('</h')[0])
             if not match(title) or '2027' not in plain(section) or not us(plain(section)):continue
@@ -136,15 +157,24 @@ def collect():
     for src in ['gh:'+x for x in GH]+['ash:'+x for x in ASH]:
         funcs[src]=lambda src=src:board(src)
     def run(src):
+        health.start(src)
         rows=[]
         try:
             for c,t,l,u,d in funcs[src]():
                 if not safe(u) or not '2026-11-07'<=d<=today.isoformat() or not us(l):continue
                 if not re.search(r'(?:United States|USA)',l) and not any(x in STATES for x in re.findall(r',\s*([A-Z]{2})(?=,|$)',l)):l+=', United States'
-                rows.append((c,t,l,u,d,'SWE 2027'))
+                rows.append((c,t,l,u,d,'Review' if '(term unverified)' in t else 'SWE 2027'))
+            if not health.local.row['raw'] and src not in ('HN','watch:amazon'):raise ValueError('empty parser')
+            health.finish(rows)
             print(src,'candidates',len(rows))
             return rows,True
         except Exception as e:
+            reason='HTTP error' if isinstance(e,subprocess.CalledProcessError) else type(e).__name__
+            if isinstance(e,subprocess.CalledProcessError) and e.stderr:
+                status=re.search(r'error: (\d{3})',str(e.stderr))
+                if status:reason='HTTP '+status[1]
+            if str(e) in ('page limit','repeated page','partial redirects'):reason=str(e)
+            health.finish(rows,reason)
             print(src,'incomplete',type(e).__name__)
             return rows,False
     with futures.ThreadPoolExecutor(6) as pool:return dict(zip(funcs,pool.map(run,funcs)))
